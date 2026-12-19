@@ -1515,6 +1515,8 @@ export default function SettingsScreen() {
               />
             )}
             <MenuRow icon="refresh-outline" label="อัพเดทข้อมูลกิจกรรม" onPress={getProject} />
+            {/* ย้ายมาจากเมนูที่ซ่อนไว้ — ใช้บ่อยตอนใบ C7 ไม่ครบ / เพิ่งสลับ environment (ผู้ใช้ขอ 2026-12-19) */}
+            <MenuRow icon="sync-outline" label="ดึงใบ C7 ใหม่ทั้งหมด" onPress={openClearRegisters} />
             <MenuRow icon="print-outline" label="ทดสอบเครื่องพิมพ์" onPress={handlePrinterTest} />
             <MenuRow
               icon="cloud-download-outline"
@@ -1558,7 +1560,6 @@ export default function SettingsScreen() {
               valueClass={environment === 'prod' ? 'text-text-muted' : 'text-warning-ink'}
               onPress={openEnvChange}
             />
-            <MenuRow icon="sync-outline" label="ดึงใบ C7 ใหม่ทั้งหมด" onPress={openClearRegisters} />
             <MenuRow icon="download-outline" label="Export ฐานข้อมูล" onPress={() => setExportModalVisible(true)} />
             {/* เส้นทางเดิน (components/LocationTracker.js) — ยังไม่มี endpoint จุดจึงสะสมในเครื่อง แตะเพื่ออ่านใหม่ */}
             <MenuRow icon="navigate-outline" label="จุดเส้นทางรอส่ง" value={`${routePendingCount.toLocaleString()} จุด`} onPress={refresh} />

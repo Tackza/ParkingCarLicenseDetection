@@ -18,6 +18,7 @@ import {
   Alert,
   Dimensions, // เพิ่มเข้ามา
   Image, // เพิ่มเข้ามา
+  Keyboard,
   Modal,
   ScrollView,
   StyleSheet,
@@ -61,6 +62,13 @@ const windowHeight = Dimensions.get('window').height;
 
 export default function ScanScreen() {
   const [isProcessing, setIsProcessing] = useState(false);
+  // คีย์บอร์ดเปิด (กรอกสติกเกอร์/เลขไมล์) = ซ่อนรูป ให้ช่องกรอกกับปุ่มบันทึกยังอยู่ในจอ — หน้านี้ไม่เลื่อน
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const [imageUri, setImageUri] = useState(null); // State ใหม่สำหรับเก็บ URI ของรูป
   const [isImageModalVisible, setIsImageModalVisible] = useState(false);
   const [licensePlate, setLicensePlate] = useState('');
@@ -735,15 +743,18 @@ export default function ScanScreen() {
           </View>
         ) : (
 
-          <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 10 }}
-            keyboardShouldPersistTaps="handled">
+          // ไม่ใช้ ScrollView — ทั้งฟอร์มต้องพอดีจอ SUNMI (360×800dp) โดยไม่ต้องเลื่อน (ผู้ใช้ขอ 2026-12-19)
+          // รูปถ่ายยืดหดได้ (flex) กินที่ที่เหลือ: มีช่องเลขไมล์/ระบุประเภทรถเพิ่ม รูปก็เล็กลงเอง ปุ่มบันทึกอยู่ล่างเสมอ
+          <View style={styles.content}>
 
             {/* ========== ส่วนฟอร์มหลังถ่ายภาพ ========== */}
 
             <View style={styles.formContainer}>
-              <TouchableOpacity onPress={() => setIsImageModalVisible(true)}>
-                <Image source={{ uri: imageUri }} style={styles.previewImage} />
-              </TouchableOpacity>
+              {!keyboardOpen && (
+                <TouchableOpacity style={styles.previewTouch} onPress={() => setIsImageModalVisible(true)}>
+                  <Image source={{ uri: imageUri }} style={styles.previewImage} resizeMode="cover" />
+                </TouchableOpacity>
+              )}
 
               <LicensePlateDisplay
                 plate={licensePlate}
@@ -771,9 +782,9 @@ export default function ScanScreen() {
                   searchable={true}
                   placeholder="เลือกประเภทรถ"
                   // listMode="MODAL"
-                  style={[styles.dropdown, { minHeight: 60 }]}
-                  textStyle={{ fontSize: 26 }}
-                  placeholderStyle={{ fontSize: 26, color: '#999' }}
+                  style={[styles.dropdown, { minHeight: 52 }]}
+                  textStyle={{ fontSize: 24 }}
+                  placeholderStyle={{ fontSize: 24, color: '#999' }}
                   listItemLabelStyle={{ fontSize: 26 }}
                   searchTextInputStyle={{ fontSize: 26 }}
                   listMode="MODAL" // แนะนำให้ใช้โหมดนี้สำหรับรายการยาวๆ
@@ -882,7 +893,7 @@ export default function ScanScreen() {
                 </ViewShot>
               </View>
             )}
-          </ScrollView>)
+          </View>)
         }
       </View >
 
@@ -1203,10 +1214,12 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   confirmButton: {
+    flex: 1,
     backgroundColor: '#2ecc71',
     borderRadius: 12,
-    padding: 16,
+    height: 54,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   confirmButtonText: {
     color: '#fff',
@@ -1214,10 +1227,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   cancelButton: {
+    flex: 1,
     backgroundColor: '#e74c3c',
     borderRadius: 12,
-    padding: 16,
+    height: 54,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   cancelButtonText: {
     color: '#fff',
@@ -1267,37 +1282,36 @@ const styles = StyleSheet.create({
   formContainer: {
     flex: 1,
     backgroundColor: '#fff',
-    // borderRadius: 20,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    marginHorizontal: 0,
-    marginTop: 0,
-    shadowRadius: 8,
-    elevation: 3,
-    minHeight: '100%',
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 12,
+  },
+  // กรอบแตะของรูป — ยืดเต็มที่ที่เหลือ (minHeight 0 ให้หดได้จนพอดีจอ)
+  previewTouch: {
+    flex: 1,
+    minHeight: 0,
+    marginBottom: 2,
   },
   previewImage: {
+    flex: 1,
     width: '100%',
-    height: 200,
-    borderRadius: 15,
-    marginBottom: 5,
+    borderRadius: 12,
     backgroundColor: '#e9ecef',
   },
   inputGroup: {
-    marginBottom: 15,
+    marginBottom: 8,
   },
   label: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '600',
     color: '#2c3e50',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   input: {
     backgroundColor: '#f8f9fa',
     borderRadius: 12,
-    padding: 15,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
     fontSize: 20,
     letterSpacing: 2,
     borderWidth: 1,
@@ -1433,9 +1447,8 @@ const styles = StyleSheet.create({
   },
   menuFooter: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignContents: 'center',
-    marginTop: 10,
+    gap: 12,
+    marginTop: 4,
   },
   modalBackdrop: {
     flex: 1,
@@ -1488,10 +1501,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#e74c3c', // สีแดงสำหรับ Error
     borderRadius: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 16,
-    marginTop: 4, // ระยะห่างจากด้านบน
-    marginBottom: 4, // ระยะห่างจากฟอร์มด้านล่าง
+    paddingVertical: 5,
+    paddingHorizontal: 14,
+    marginBottom: 8,
   },
   errorBannerText: {
     color: '#fff',
