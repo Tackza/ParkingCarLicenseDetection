@@ -13,6 +13,7 @@ import {
   shouldRecordPoint,
   subscribeTrackingState,
   toCompId,
+  toBatteryPercent,
   toLocationRow,
 } from '../routeTracking';
 
@@ -78,14 +79,27 @@ describe('shouldRecordPoint — จุดไหนควรเก็บ', () => 
 
 describe('toLocationRow — ผลจาก expo-location → แถวในเครื่อง', () => {
   const loc = (coords) => ({ timestamp: new Date(2026, 10, 26, 9, 5, 7).getTime(), coords: { latitude: 14.07, longitude: 100.6, accuracy: 6.5, ...coords } });
-  const ctx = { comp_id: '8012', user_id: 99, project_id: 12, activity_id: 34 };
+  const ctx = { comp_id: '8012', user_id: 99, project_id: 12, activity_id: 34, batteryLevel: 0.764 };
 
   test('ครบทุกช่อง เวลาเป็นเวลาท้องถิ่นแบบเดียวกับ created_at', () => {
     expect(toLocationRow(loc({ speed: 1.2, heading: 90 }), ctx)).toEqual({
       recorded_at: '2026-11-26 09:05:07',
-      latitude: 14.07, longitude: 100.6, accuracy: 6.5, speed: 1.2, heading: 90,
+      latitude: 14.07, longitude: 100.6, accuracy: 6.5, speed: 1.2, heading: 90, battery: 76,
       comp_id: '8012', user_id: 99, project_id: 12, activity_id: 34,
     });
+  });
+
+  test('แบต: ไม่รู้ (-1 / null / ไม่มี module) → null ; หมด (0) → 0 ; เต็ม → 100', () => {
+    expect(toLocationRow(loc({}), { ...ctx, batteryLevel: -1 }).battery).toBeNull();
+    expect(toLocationRow(loc({}), { ...ctx, batteryLevel: null }).battery).toBeNull();
+    expect(toLocationRow(loc({}), {}).battery).toBeNull();
+    expect(toLocationRow(loc({}), { ...ctx, batteryLevel: 0 }).battery).toBe(0);
+    expect(toLocationRow(loc({}), { ...ctx, batteryLevel: 1 }).battery).toBe(100);
+  });
+
+  test('toBatteryPercent ไม่ส่งค่านอก 0–100 ให้ server (validate between:0,100)', () => {
+    expect([toBatteryPercent(1.5), toBatteryPercent(NaN), toBatteryPercent('0.5')]).toEqual([null, null, null]);
+    expect(toBatteryPercent(0.005)).toBe(1);
   });
 
   test('speed / heading ที่ไม่รู้ (-1 หรือ null) → null ไม่ใช่ -1', () => {
@@ -127,9 +141,14 @@ describe('nextLocationUpload — body ของ POST /lpr/locations (mbus_backen
       body: {
         comp_id: 8012,
         project_id: 12,
-        points: [{ lat: 14.07, lng: 100.6, accuracy: 6.5, speed: null, heading: 90, recorded_at: '2026-11-26 09:05:01' }],
+        points: [{ lat: 14.07, lng: 100.6, accuracy: 6.5, speed: null, heading: 90, battery: null, recorded_at: '2026-11-26 09:05:01' }],
       },
     });
+  });
+
+  test('ส่งแบตของแต่ละจุด ณ ตอนเก็บ (points[].battery) ; 0 ยังเป็น 0', () => {
+    const up = nextLocationUpload([row(1, { battery: 76 }), row(2, { battery: 0 })]);
+    expect(up.body.points.map((p) => p.battery)).toEqual([76, 0]);
   });
 
   test('หนึ่งคำขอ = (comp_id, project_id) เดียว ของแถวเก่าสุด ; กลุ่มอื่นรอรอบหน้า', () => {

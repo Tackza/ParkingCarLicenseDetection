@@ -6,7 +6,7 @@
 //
 // npx jest constants/__tests__/Database.migrations.test.js
 
-const LATEST_VERSION = 13;
+const LATEST_VERSION = 14;
 
 jest.mock('expo-sqlite', () => {
   // process.getBuiltinModule ข้าม resolver ของ jest ซึ่งไม่รู้จัก node:sqlite
@@ -81,6 +81,7 @@ const checkIn = (extra = {}) => ({
 /** ถอยฐานข้อมูลที่อัปเดตแล้วกลับไปเป็นสภาพของเวอร์ชันเก่า โดยเก็บข้อมูลแถวไว้ */
 const downgradeTo = (v) => {
   const db = raw();
+  if (v < 14 && v >= 11) db.exec('ALTER TABLE location_points DROP COLUMN battery');
   if (v < 13) {
     db.exec('ALTER TABLE check_ins DROP COLUMN environment');
     if (v >= 11) db.exec('ALTER TABLE location_points DROP COLUMN environment');
@@ -160,7 +161,7 @@ describe('อัปเกรดเครื่องที่มีข้อม�
     await db.insertCheckIn(checkIn({ plate_no: 'กข2222', seq_no: 1 }));
   };
 
-  test.each([12, 11, 10, 9, 8, 7, 6])('v%i → v13', async (from) => {
+  test.each([13, 12, 11, 10, 9, 8, 7, 6])('v%i → v14', async (from) => {
     const db = freshDatabase();
     await db.setupDatabase();
     await seedOldRows(db);
@@ -402,10 +403,80 @@ describe('environment ของแถว (v13) — สลับ prod/test แล
 
     await db.setupDatabase();
 
-    expect(version()).toBe(13);
+    expect(version()).toBe(LATEST_VERSION);
     expect(raw().prepare('SELECT environment FROM check_ins').get().environment).toBe('test');
     expect(raw().prepare('SELECT environment FROM location_points').get().environment).toBe('test');
     expect((await db.getScanHistory(12)).map((r) => r.plate_no)).toEqual(['เก่า']);
+  });
+});
+
+describe('ระดับแบตของจุดเส้นทาง (location_points.battery, v14)', () => {
+  const point = (extra = {}) => ({
+    recorded_at: '2026-12-20 09:00:00', latitude: 14.07, longitude: 100.6, comp_id: '8012', project_id: 12, ...extra,
+  });
+
+  test('v13 → v14: จุดที่ยังไม่ได้ส่งไม่หาย และแบตของแถวเก่าเป็น NULL ไม่ใช่ 0', async () => {
+    const db = freshDatabase();
+    await db.setupDatabase();
+    await db.insertLocationPoint(point());
+    downgradeTo(13);
+    expect(columns('location_points')).not.toContain('battery');
+
+    await db.setupDatabase();
+
+    expect(version()).toBe(LATEST_VERSION);
+    const rows = await db.getUnsyncedLocationPoints();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].battery).toBeNull();
+  });
+
+  test('insertLocationPoint เก็บแบต ; ไม่ส่งมา = NULL ; 0 (แบตหมด) ยังเป็น 0', async () => {
+    const db = freshDatabase();
+    await db.setupDatabase();
+    await db.insertLocationPoint(point({ battery: 76 }));
+    await db.insertLocationPoint(point({ recorded_at: '2026-12-20 09:00:10' }));
+    await db.insertLocationPoint(point({ recorded_at: '2026-12-20 09:00:20', battery: 0 }));
+
+    expect((await db.getUnsyncedLocationPoints()).map((r) => r.battery)).toEqual([76, null, 0]);
+  });
+});
+
+describe('getDeviceStatusSnapshot — ตัวเลขของ heartbeat (POST /lpr/device-status)', () => {
+  const setEnv = (env) => raw().exec(`INSERT OR REPLACE INTO settings (key, value) VALUES ('environment', '${env}')`);
+  const addProject = (id, startOffset, endOffset) => raw().exec(
+    `INSERT INTO projects (project_id, activity_id, name, start_time, end_time, seq_no)
+     VALUES (${id}, NULL, 'p${id}', datetime('now','localtime','${startOffset}'), datetime('now','localtime','${endOffset}'), 0)`
+  );
+
+  test('ว่างเปล่า → 0 ทุกตัว (ไม่ใช่ null)', async () => {
+    const db = freshDatabase();
+    await db.setupDatabase();
+    expect(await db.getDeviceStatusSnapshot()).toEqual({
+      projects_stored: 0, projects_active_now: 0, pending_checkins: 0, rejected_checkins: 0, pending_points: 0,
+    });
+  });
+
+  test('กิจกรรมเวลาซ้อนกันนับได้ ; คิวแยกค้าง (0,3) กับถูกปฏิเสธ (4) ; นับเฉพาะ environment ปัจจุบัน', async () => {
+    const db = freshDatabase();
+    await db.setupDatabase();
+    addProject(1, '-1 hours', '+1 hours');
+    addProject(2, '-10 minutes', '+3 hours'); // ซ้อนกับ 1
+    addProject(3, '+1 days', '+2 days'); // ยังไม่ถึง
+
+    setEnv('test');
+    await db.insertCheckIn(checkIn({ plate_no: 'ก1' }));
+    await db.insertCheckIn(checkIn({ plate_no: 'ก2' }));
+    await db.insertCheckIn(checkIn({ plate_no: 'ก3' }));
+    raw().exec("UPDATE check_ins SET sync_status = 3 WHERE plate_no = 'ก2'");
+    raw().exec("UPDATE check_ins SET sync_status = 4 WHERE plate_no = 'ก3'");
+    await db.insertLocationPoint({ recorded_at: '2026-12-21 09:00:00', latitude: 14, longitude: 100, comp_id: '8012' });
+    setEnv('prod');
+    await db.insertCheckIn(checkIn({ plate_no: 'ป1' })); // คนละฝั่ง ไม่นับ
+    setEnv('test');
+
+    expect(await db.getDeviceStatusSnapshot()).toEqual({
+      projects_stored: 3, projects_active_now: 2, pending_checkins: 2, rejected_checkins: 1, pending_points: 1,
+    });
   });
 });
 

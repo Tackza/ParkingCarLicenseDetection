@@ -408,6 +408,21 @@ export const setupDatabase = async () => {
       }
     }
 
+    // ✅ Migration to version 14: ระดับแบตของเครื่อง ณ ตอนเก็บจุดเส้นทาง (2.3.0, 2026-12-20)
+    // ส่งเป็น points[].battery ไป POST /lpr/locations — server รับไว้ตั้งแต่ 26 พ.ย. และหน้า /yatra อ่านจาก lpr_device_locations.battery
+    // แถวเก่า = NULL (ไม่รู้) ไม่ใช่ 0
+    if (user_version < 14) {
+      console.log("Migrating to version 14: Adding location_points.battery...");
+      try {
+        const cols = (await db.getAllAsync('PRAGMA table_info(location_points);')).map((c) => c.name);
+        if (!cols.includes('battery')) await db.execAsync('ALTER TABLE location_points ADD COLUMN battery INTEGER;');
+        user_version = 14;
+      } catch (e) {
+        console.error('❌ Error during version 14 migration:', e);
+        throw e;
+      }
+    }
+
     // ✅ Additional safety check: Ensure error_logs table exists (for existing databases)
     // This handles cases where the database was created before version tracking was added
     try {
@@ -722,11 +737,11 @@ export const insertLocationPoint = async (p) => {
   try {
     const r = await db.runAsync(
       `INSERT INTO location_points
-         (recorded_at, latitude, longitude, accuracy, speed, heading, comp_id, user_id, project_id, activity_id, environment)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+         (recorded_at, latitude, longitude, accuracy, speed, heading, battery, comp_id, user_id, project_id, activity_id, environment)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       [
         p.recorded_at, p.latitude, p.longitude,
-        p.accuracy ?? null, p.speed ?? null, p.heading ?? null,
+        p.accuracy ?? null, p.speed ?? null, p.heading ?? null, p.battery ?? null,
         p.comp_id != null && String(p.comp_id).trim() !== '' ? String(p.comp_id) : null,
         p.user_id ?? null, p.project_id ?? null, p.activity_id ?? null,
         await getCurrentEnvironment(),
@@ -767,6 +782,44 @@ export const getUnsyncedLocationPointsCount = async () => {
     [await getCurrentEnvironment()]
   );
   return row?.c || 0;
+};
+
+/**
+ * ตัวเลขในเครื่องสำหรับ heartbeat (utils/deviceStatus.js) — ทุกตัวนับเฉพาะ environment ปัจจุบัน ยกเว้น projects
+ * (ตาราง projects ถูกล้างตอนสลับ environment อยู่แล้ว)
+ * projects_active_now > 1 = มีกิจกรรมเวลาซ้อนกัน getCurrentProject() จะหยิบมาตัวเดียวแบบไม่แน่นอน (LIMIT 1 ไม่มี ORDER BY)
+ * อ่านไม่ได้ → null ทั้งชุด ไม่ใช่ 0 (0 แปลว่า "ไม่มีค้าง" ซึ่งอาจไม่จริง)
+ */
+export const getDeviceStatusSnapshot = async () => {
+  const db = await getDb();
+  try {
+    const env = await getCurrentEnvironment();
+    const projects = await db.getFirstAsync(
+      `SELECT COUNT(*) AS stored,
+              SUM(CASE WHEN datetime('now', 'localtime') BETWEEN start_time AND end_time THEN 1 ELSE 0 END) AS active_now
+         FROM projects;`
+    );
+    const checkins = await db.getFirstAsync(
+      `SELECT SUM(CASE WHEN sync_status IN (0, 3) THEN 1 ELSE 0 END) AS pending,
+              SUM(CASE WHEN sync_status = 4 THEN 1 ELSE 0 END) AS rejected
+         FROM check_ins WHERE environment = ?;`,
+      [env]
+    );
+    const points = await db.getFirstAsync(
+      `SELECT COUNT(*) AS c FROM location_points WHERE sync_status = 0 AND environment = ?;`,
+      [env]
+    );
+    return {
+      projects_stored: projects?.stored ?? 0,
+      projects_active_now: projects?.active_now ?? 0,
+      pending_checkins: checkins?.pending ?? 0,
+      rejected_checkins: checkins?.rejected ?? 0,
+      pending_points: points?.c ?? 0,
+    };
+  } catch (error) {
+    console.error('Error reading device status snapshot:', error);
+    return {};
+  }
 };
 
 /**

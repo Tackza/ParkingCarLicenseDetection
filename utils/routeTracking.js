@@ -60,6 +60,15 @@ export const formatLocalTimestamp = (ms) => {
 };
 
 /**
+ * ระดับแบตจาก expo-battery (0–1, หรือ -1 เมื่อไม่รู้) → เปอร์เซ็นต์เต็ม 0–100 ที่ server รับ (`integer|between:0,100`)
+ * ไม่รู้ / ค่าแปลก → null ห้ามเป็น 0 (0 แปลว่าแบตหมด)
+ */
+export const toBatteryPercent = (level) => {
+  if (typeof level !== 'number' || !Number.isFinite(level) || level < 0 || level > 1) return null;
+  return Math.round(level * 100);
+};
+
+/**
  * แปลงผลจาก expo-location เป็นแถวของ location_points
  * comp_id / user_id / project_id / activity_id ต้องเป็นค่า ณ เวลาที่เก็บ
  */
@@ -71,6 +80,7 @@ export const toLocationRow = (loc, ctx) => ({
   // expo-location ใช้ -1 / null เมื่อไม่รู้ค่า
   speed: loc.coords.speed != null && loc.coords.speed >= 0 ? loc.coords.speed : null,
   heading: loc.coords.heading != null && loc.coords.heading >= 0 ? loc.coords.heading : null,
+  battery: toBatteryPercent(ctx.batteryLevel),
   comp_id: ctx.comp_id ?? null,
   user_id: ctx.user_id ?? null,
   project_id: ctx.project_id ?? null,
@@ -120,6 +130,7 @@ export const nextLocationUpload = (rows, fallbackCompId = null, maxPoints = UPLO
         accuracy: r.accuracy ?? null,
         speed: r.speed ?? null,
         heading: r.heading ?? null,
+        battery: r.battery ?? null,
         recorded_at: r.recorded_at,
       })),
     },

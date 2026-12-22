@@ -39,6 +39,19 @@ import {
 
 const UPLOAD_TIMEOUT = 30000;
 
+// expo-battery เป็น native (มีตั้งแต่ APK 2.3.0) — require ตอนใช้ ไม่ import ไว้บนสุด
+// เพราะ requireNativeModule โยน error ทันทีบน APK ที่ไม่มี module ซึ่งจะพาทั้งแอปพัง ; ไม่มี = ส่ง battery เป็น null
+let batteryModule;
+const readBatteryLevel = async () => {
+  try {
+    if (batteryModule === undefined) batteryModule = require('expo-battery');
+    return await batteryModule.getBatteryLevelAsync();
+  } catch {
+    batteryModule = null;
+    return null;
+  }
+};
+
 const LocationTracker = () => {
   const { activeProject } = useProject();
   const { environment } = useEnvironment();
@@ -150,9 +163,12 @@ const LocationTracker = () => {
             lastPointRef.current = next;
 
             const project = projectRef.current;
-            const [session, machineCode] = await Promise.all([getActiveSession(), getSetting('machineCode')]);
+            const [session, machineCode, batteryLevel] = await Promise.all([
+              getActiveSession(), getSetting('machineCode'), readBatteryLevel(),
+            ]);
             if (!session) return; // ออกจากระบบไประหว่างทาง
             await insertLocationPoint(toLocationRow(loc, {
+              batteryLevel,
               comp_id: machineCode,
               user_id: session.user_id,
               project_id: project?.project_id,
