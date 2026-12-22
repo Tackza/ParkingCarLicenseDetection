@@ -119,7 +119,7 @@ const Receipt = React.forwardRef(({
 
       <View style={styles.receiptRow}>
         <Text style={styles.receiptLabel}>เวลาลงทะเบียน:</Text>
-        <Text style={styles.receiptValue}>
+        <Text style={[styles.receiptValue, styles.receiptTime]}>
           {date}
         </Text>
       </View>
@@ -140,7 +140,7 @@ const Receipt = React.forwardRef(({
           </View>
           <View style={styles.receiptRow}>
             <Text style={styles.receiptLabel}>เวลาลงทะเบียน:</Text>
-            <Text style={styles.receiptValue}>{formatThaiDate(act1Date)}</Text>
+            <Text style={[styles.receiptValue, styles.receiptTime]}>{formatThaiDate(act1Date)}</Text>
           </View>
         </>
       ) : null}
@@ -149,6 +149,8 @@ const Receipt = React.forwardRef(({
 });
 
 const styles = StyleSheet.create({
+  // ตัวหนังสือบนสลิปต้องดำล้วน (#000) และ SemiBold: ภาพถูกย่อ 600 → 384 จุดแล้วพิมพ์ได้แค่ขาว/ดำ
+  // สีเทาหรือฟอนต์ Regular เส้นเหลือ 1-2 จุดแล้วขาดหาย (สลิปจริง 22 ธ.ค. 2026)
   receiptContainer: {
     backgroundColor: '#fff',
     padding: 0,
@@ -158,21 +160,25 @@ const styles = StyleSheet.create({
   textCenter: {
     textAlign: 'center',
     fontSize: 20,
-    color: 'black',
-    fontFamily: 'Sarabun-Regular',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
   },
   receiptMetaSmall: {
     fontSize: 18,
-    color: '#555',
-    fontFamily: 'Sarabun-Regular',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
   },
   receiptTitle: {
     fontSize: 22,
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     textAlign: 'center',
     marginBottom: 5,
   },
   receiptSubtitle: {
     fontSize: 19,
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     textAlign: 'center',
     marginBottom: 15,
   },
@@ -187,7 +193,8 @@ const styles = StyleSheet.create({
   },
   activity2Text: {
     fontSize: 20,
-    fontWeight: 'bold',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     textAlign: 'center',
   },
   divider: {
@@ -201,14 +208,18 @@ const styles = StyleSheet.create({
     marginVertical: 0,
   },
   receiptLabel: {
-    fontSize: 18,
-    fontFamily: 'Sarabun-Regular',
+    fontSize: 17, // SemiBold ที่ 18 กว้างเกินช่อง 'เวลาลงทะเบียน:' ตกบรรทัด
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     paddingTop: 3,
     flex: 2,
   },
+  // วันเวลาเต็มช่องพอดีที่ 22 — ลดให้ไม่ตกบรรทัด
+  receiptTime: { fontSize: 20 },
   receiptValue: {
     fontSize: 22,
-    fontFamily: 'Sarabun-Regular',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     flex: 3,
     textAlign: 'right',
     flexWrap: 'wrap',

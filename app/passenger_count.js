@@ -13,10 +13,10 @@ import {
   View
 } from 'react-native';
 // import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BluetoothEscposPrinter } from 'react-native-bluetooth-escpos-printer';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import { insertCheckIn, insertErrorLog, updateCheckInPrintedStatus } from '../constants/Database';
 import { useProject } from '../contexts/ProjectContext';
+import { printReceiptImage, waitForPrinterReady } from '../utils/printer';
 
 // route params ของ expo-router เป็น string เสมอ และค่า null จะกลายเป็นข้อความ "null"
 // ถ้าปล่อยผ่านไปตรงๆ จะได้ register_id = "null" (truthy) ส่งขึ้น server
@@ -111,6 +111,13 @@ export default function PassengerCountScreen() {
     setIsSubmitting(true);
     Keyboard.dismiss();
 
+    // ✅ เครื่องพิมพ์ไม่พร้อม (กระดาษหมด ฝาเปิด) → ค้างไว้ที่หน้านี้ ยังไม่บันทึก
+    //    ให้เจ้าหน้าที่เติมกระดาษแล้วกดพิมพ์อีกครั้ง จะได้ไม่มีเช็กอินที่ไม่มีสลิป
+    if (!(await waitForPrinterReady())) {
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
       const plateProvinceBKK = params.plate_province == 'กรุงเทพมหานคร' ? 'กทม.' : params.plate_province;
       // ✅ 4. สร้าง Object ที่สมบูรณ์เพื่อบันทึกลง check_ins
@@ -135,6 +142,10 @@ export default function PassengerCountScreen() {
         // ✅ เคยตกหล่นเช่นกัน ทำให้ insertCheckIn ใส่ default 1 เสมอ สถิติ OCR ล่มของโหมด 1 จึงผิดทั้งหมด
         ocr_connected: paramToIntOrNull(params.ocr_connected) ?? 1,
         created_by: params.created_by,
+        // พิกัดตอนถ่ายรูป มาจาก scan.js ผ่าน params (เป็นสตริง insertCheckIn แปลงเอง)
+        latitude: params.latitude,
+        longitude: params.longitude,
+        location_accuracy: params.location_accuracy,
       };
 
 
@@ -167,8 +178,7 @@ export default function PassengerCountScreen() {
       const uri = await captureRef(receiptRef, {
         format: 'png', quality: 1.0, result: 'base64',
       });
-      await BluetoothEscposPrinter.printPic(uri, { width: 520, left: 0 });
-      await BluetoothEscposPrinter.printText('\r\n\r\n', {});
+      await printReceiptImage(uri);
 
       // ✅ ยืนยันว่าพิมพ์สำเร็จจริง (สำคัญกรณีกด "ลองพิมพ์อีกครั้ง" หลังเคยถูก mark เป็น 0)
       await updateCheckInPrintedStatus(checkInId, 1);
@@ -190,7 +200,9 @@ export default function PassengerCountScreen() {
 
       Alert.alert(
         'พิมพ์ไม่สำเร็จ',
-        'บันทึกข้อมูลลงเครื่องเรียบร้อยแล้ว แต่พิมพ์ใบลงทะเบียนไม่สำเร็จ\nตรวจสอบเครื่องพิมพ์แล้วลองอีกครั้งได้',
+        // PRINTER_* (กระดาษหมด ฝาเปิด…) จากเครื่องพิมพ์ในตัวบอกสาเหตุได้ตรงๆ — ดู utils/printer.js
+        'บันทึกข้อมูลลงเครื่องเรียบร้อยแล้ว แต่พิมพ์ใบลงทะเบียนไม่สำเร็จ\n'
+          + (printError?.code?.startsWith?.('PRINTER_') ? printError.message : 'ตรวจสอบเครื่องพิมพ์แล้วลองอีกครั้งได้'),
         [
           { text: 'ไม่พิมพ์', style: 'cancel', onPress: () => resetForm() },
           { text: 'ลองพิมพ์อีกครั้ง', onPress: () => printSavedCheckIn(checkInId) },
@@ -362,7 +374,7 @@ export default function PassengerCountScreen() {
             )}
             <View style={styles.receiptRow}>
               <Text style={styles.receiptLabel}>เวลาลงทะเบียน:</Text>
-              <Text style={styles.receiptValue}>
+              <Text style={[styles.receiptValue, styles.receiptTime]}>
                 {new Date().toLocaleDateString('th-TH-u-ca-buddhist', {
                   year: 'numeric', month: '2-digit', day: 'numeric',
                   hour: '2-digit', minute: '2-digit',
@@ -521,6 +533,8 @@ const styles = StyleSheet.create({
   buttonTextFooter: { fontSize: 20, fontWeight: '600', color: '#fff' },
   buttonText: { color: '#fff', fontSize: 18, fontWeight: '600' },
   buttonDisabled: { backgroundColor: '#95a5a6' },
+  // ตัวหนังสือบนสลิปต้องดำล้วน (#000) และ SemiBold: ภาพถูกย่อ 600 → 384 จุดแล้วพิมพ์ได้แค่ขาว/ดำ
+  // สีเทาหรือฟอนต์ Regular เส้นเหลือ 1-2 จุดแล้วขาดหาย (สลิปจริง 22 ธ.ค. 2026)
   receiptContainer: {
     backgroundColor: '#fff',
      padding: 0, 
@@ -530,17 +544,20 @@ const styles = StyleSheet.create({
   textCenter: {
     textAlign: 'center',
     fontSize: 20,
-    color: 'black',
-    fontFamily: 'Sarabun-Regular',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
   },
   receiptTitle: {
     fontSize: 22,
-    // fontWeight: 'bold',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     textAlign: 'center',
     marginBottom: 5,
   },
   receiptSubtitle: {
     fontSize: 19,
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     textAlign: 'center',
     marginBottom: 15,
   },
@@ -552,14 +569,18 @@ const styles = StyleSheet.create({
   },
 
   receiptLabel: {
-    fontSize: 18,
-    fontFamily: 'Sarabun-Regular',
+    fontSize: 17, // SemiBold ที่ 18 กว้างเกินช่อง 'เวลาลงทะเบียน:' ตกบรรทัด
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     paddingTop: 3,
     flex: 2, // Allow label to take space but shrink if needed
   },
+  // วันเวลาเต็มช่องพอดีที่ 22 — ลดให้ไม่ตกบรรทัด
+  receiptTime: { fontSize: 20 },
   receiptValue: {
     fontSize: 22,
-    fontFamily: 'Sarabun-Regular',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     flex: 3, // Allow value to take remaining space
     textAlign: 'right', // Align text to right
     flexWrap: 'wrap', // Allow wrapping
@@ -574,9 +595,8 @@ const styles = StyleSheet.create({
   },
   receiptMetaText: { // สไตล์สำหรับ User ID และ Reg ID
     fontSize: 18,
-    color: '#555',
-    // fontWeight: 'bold',
-    fontFamily: 'Sarabun-Regular',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
   },
 
   signatureOverallContainer: { // Container สำหรับจัดวางช่องเซ็นชื่อ
@@ -592,9 +612,9 @@ const styles = StyleSheet.create({
   },
   signatureLabel: { // ข้อความกำกับ (รับอาหารเช้า/กลางวัน)
     fontSize: 18,
-    color: '#333',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     marginBottom: 5, // ลดระยะห่างลงอีก
-    fontFamily: 'Sarabun-Regular',
   },
   signatureLine: { // เส้นประสำหรับเซ็นชื่อ
     fontSize: 16,
@@ -603,7 +623,7 @@ const styles = StyleSheet.create({
   },
   signatureLongLine: {
     borderBottomWidth: 1,      // ความหนาของเส้น
-    borderBottomColor: '#888', // สีของเส้น
+    borderBottomColor: '#000', // สีของเส้น
     borderStyle: 'dashed',     // ทำให้เป็นเส้นประ
     marginTop: 40,              // ระยะห่างจาก Label ด้านบน
 
@@ -611,7 +631,7 @@ const styles = StyleSheet.create({
 
   sectionDivider: { // Style for the new separator
     borderBottomWidth: 2,
-    borderBottomColor: '#888',
+    borderBottomColor: '#000',
     borderStyle: 'dashed', // Make it dashed
     marginVertical: 5, // Add more vertical space around it
   },

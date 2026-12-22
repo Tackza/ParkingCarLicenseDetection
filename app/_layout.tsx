@@ -17,6 +17,8 @@ import { PrinterProvider } from "../contexts/PrinterContext";
 import { ProjectProvider } from "../contexts/ProjectContext";
 
 import CheckInSyncManager from "../components/CheckInSyncManager";
+import LocationTracker from "../components/LocationTracker";
+import DeviceStatusReporter from "../components/DeviceStatusReporter";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -24,6 +26,7 @@ export default function RootLayout() {
   const [loaded] = useFonts({
     SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),
     "Sarabun-Regular": require("../assets/fonts/Sarabun-Regular.ttf"),
+    "Sarabun-SemiBold": require("../assets/fonts/Sarabun-SemiBold.ttf"), // ตัวหนังสือบนสลิป
   });
 
   useEffect(() => {
@@ -55,6 +58,10 @@ export default function RootLayout() {
               <PrinterProvider>
               <ThemeProvider value={DefaultTheme}>
                 <CheckInSyncManager />
+                {/* เส้นทางเดินของเครื่อง — เก็บเฉพาะตอนจอเปิดและมีกิจกรรม ดู CLAUDE.md § Route tracking */}
+                <LocationTracker />
+                {/* บอกหน้าธรรมยาตราทุก 1 นาทีว่าเครื่องอยู่กิจกรรมไหน — ส่งแม้ไม่มีกิจกรรม ดู CLAUDE.md § Device status */}
+                <DeviceStatusReporter />
                 <Stack screenOptions={{ headerShown: false }}>
                   <Stack.Screen name="login" />
                   <Stack.Screen name="bluetooth-setup" />

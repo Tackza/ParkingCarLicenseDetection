@@ -20,7 +20,8 @@ export default function LicensePlateDisplay({ plate, province, onEditPress }) {
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 10,
+    marginTop: 8,
+    marginBottom: 6,
     position: 'relative', // ทำให้ปุ่มแก้ไขอ้างอิงตำแหน่งจากกรอบนี้ได้
   },
   plateContainer: {
@@ -28,7 +29,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 2,
     borderColor: '#34495e',
-    paddingVertical: 15,
+    paddingVertical: 6,
     paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -39,13 +40,12 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   provinceText: {
-    fontSize: 30,
+    fontSize: 26,
     color: '#2c3e50',
     fontWeight: '600',
-    marginBottom: 5,
   },
   plateText: {
-    fontSize: 48,
+    fontSize: 44,
     fontWeight: 'bold',
     color: '#000000',
     letterSpacing: 2, // เพิ่มระยะห่างระหว่างตัวอักษร
@@ -54,7 +54,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 4,
   },
   editButtonText: {
     fontSize: 14,
