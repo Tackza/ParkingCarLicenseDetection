@@ -26,6 +26,7 @@ export default function RootLayout() {
   const [loaded] = useFonts({
     SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),
     "Sarabun-Regular": require("../assets/fonts/Sarabun-Regular.ttf"),
+    "Sarabun-SemiBold": require("../assets/fonts/Sarabun-SemiBold.ttf"), // ตัวหนังสือบนสลิป
   });
 
   useEffect(() => {

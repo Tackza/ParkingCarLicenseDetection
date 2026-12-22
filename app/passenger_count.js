@@ -374,7 +374,7 @@ export default function PassengerCountScreen() {
             )}
             <View style={styles.receiptRow}>
               <Text style={styles.receiptLabel}>เวลาลงทะเบียน:</Text>
-              <Text style={styles.receiptValue}>
+              <Text style={[styles.receiptValue, styles.receiptTime]}>
                 {new Date().toLocaleDateString('th-TH-u-ca-buddhist', {
                   year: 'numeric', month: '2-digit', day: 'numeric',
                   hour: '2-digit', minute: '2-digit',
@@ -533,6 +533,8 @@ const styles = StyleSheet.create({
   buttonTextFooter: { fontSize: 20, fontWeight: '600', color: '#fff' },
   buttonText: { color: '#fff', fontSize: 18, fontWeight: '600' },
   buttonDisabled: { backgroundColor: '#95a5a6' },
+  // ตัวหนังสือบนสลิปต้องดำล้วน (#000) และ SemiBold: ภาพถูกย่อ 600 → 384 จุดแล้วพิมพ์ได้แค่ขาว/ดำ
+  // สีเทาหรือฟอนต์ Regular เส้นเหลือ 1-2 จุดแล้วขาดหาย (สลิปจริง 22 ธ.ค. 2026)
   receiptContainer: {
     backgroundColor: '#fff',
      padding: 0, 
@@ -542,17 +544,20 @@ const styles = StyleSheet.create({
   textCenter: {
     textAlign: 'center',
     fontSize: 20,
-    color: 'black',
-    fontFamily: 'Sarabun-Regular',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
   },
   receiptTitle: {
     fontSize: 22,
-    // fontWeight: 'bold',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     textAlign: 'center',
     marginBottom: 5,
   },
   receiptSubtitle: {
     fontSize: 19,
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     textAlign: 'center',
     marginBottom: 15,
   },
@@ -564,14 +569,18 @@ const styles = StyleSheet.create({
   },
 
   receiptLabel: {
-    fontSize: 18,
-    fontFamily: 'Sarabun-Regular',
+    fontSize: 17, // SemiBold ที่ 18 กว้างเกินช่อง 'เวลาลงทะเบียน:' ตกบรรทัด
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     paddingTop: 3,
     flex: 2, // Allow label to take space but shrink if needed
   },
+  // วันเวลาเต็มช่องพอดีที่ 22 — ลดให้ไม่ตกบรรทัด
+  receiptTime: { fontSize: 20 },
   receiptValue: {
     fontSize: 22,
-    fontFamily: 'Sarabun-Regular',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     flex: 3, // Allow value to take remaining space
     textAlign: 'right', // Align text to right
     flexWrap: 'wrap', // Allow wrapping
@@ -586,9 +595,8 @@ const styles = StyleSheet.create({
   },
   receiptMetaText: { // สไตล์สำหรับ User ID และ Reg ID
     fontSize: 18,
-    color: '#555',
-    // fontWeight: 'bold',
-    fontFamily: 'Sarabun-Regular',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
   },
 
   signatureOverallContainer: { // Container สำหรับจัดวางช่องเซ็นชื่อ
@@ -604,9 +612,9 @@ const styles = StyleSheet.create({
   },
   signatureLabel: { // ข้อความกำกับ (รับอาหารเช้า/กลางวัน)
     fontSize: 18,
-    color: '#333',
+    color: '#000',
+    fontFamily: 'Sarabun-SemiBold',
     marginBottom: 5, // ลดระยะห่างลงอีก
-    fontFamily: 'Sarabun-Regular',
   },
   signatureLine: { // เส้นประสำหรับเซ็นชื่อ
     fontSize: 16,
@@ -615,7 +623,7 @@ const styles = StyleSheet.create({
   },
   signatureLongLine: {
     borderBottomWidth: 1,      // ความหนาของเส้น
-    borderBottomColor: '#888', // สีของเส้น
+    borderBottomColor: '#000', // สีของเส้น
     borderStyle: 'dashed',     // ทำให้เป็นเส้นประ
     marginTop: 40,              // ระยะห่างจาก Label ด้านบน
 
@@ -623,7 +631,7 @@ const styles = StyleSheet.create({
 
   sectionDivider: { // Style for the new separator
     borderBottomWidth: 2,
-    borderBottomColor: '#888',
+    borderBottomColor: '#000',
     borderStyle: 'dashed', // Make it dashed
     marginVertical: 5, // Add more vertical space around it
   },
